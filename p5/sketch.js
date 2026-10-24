@@ -6,7 +6,7 @@ function setup() {
   background("#331d1d");
   noLoop();
 
-  size = 20;
+  size = mouseY/dims.height;
 
   for (let i = 0; i < width; i += size) {
     for (let j = 0; j < height; j += size) {
