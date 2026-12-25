@@ -1357,6 +1357,35 @@ document.addEventListener('keydown',event => {
   }
 });
 
+function loadFivePlayerDemo() {
+  const sources = [
+    ['Tokyo Night & Light', '7A4Mgnr4ViU', 0, 0, 3, 1],
+    ['Earth from space', 'CyHiMORy9tU', 3, 0, 3, -1],
+    ['Northern lights', 'FcfWsj9OnsI', 0, 1, 2, 1],
+    ['Paint in slow motion', 'V3bAOhEwIws', 2, 1, 2, 0],
+    ['Moon in 4K', 'nr5Pj6GQL2o', 4, 1, 2, -1]
+  ];
+  project.rows = 2;
+  project.nodes = makeNodes(project.cols, project.rows);
+  project.layers = sources.map(([name, id, column, row, span, slope]) => {
+    const layer = initialLayer(id, name, '', column / project.cols, row * .56,
+      span / project.cols, row ? .44 : .54);
+    layer.url = 'https://www.youtube.com/embed/' + id + '?playsinline=1&rel=0';
+    layer.mode = 'native';
+    const mesh = layerMesh(layer);
+    mesh.nodes.forEach((node, index) => {
+      const u = mesh.us[index % mesh.us.length];
+      const v = mesh.vs[Math.floor(index / mesh.us.length)];
+      node.x = Math.round((1 - 2 * u) * 10);
+      node.y = Math.round((1 - 2 * v) * (12 + 34 * (.5 - u) * slope));
+    });
+    return layer;
+  });
+  activeLayer = project.layers[0].id;
+}
+
+if (new URLSearchParams(location.search).get('demo') === 'five') loadFivePlayerDemo();
+
 new ResizeObserver(scheduleRender).observe(stage);
 window.addEventListener('pagehide',event => { if (!event.persisted) {stopCamera();frames.forEach(stopSource);} });
 listCameras();
