@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Warp and arrange live iframe surfaces for fullscreen projection.">
+<title>Plane Mapper</title>
+<link rel="stylesheet" href="style.css">
+<script src="mesh.js" defer></script>
+<script src="texture.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="top chrome">
+  <div class="brand"><span class="brand-icon" aria-hidden="true">◈</span><div><h1>Plane Mapper</h1><span>PROJECTION WORKSPACE</span></div></div>
+  <div class="project-actions"><button id="open">Open JSON</button><button id="save">Save JSON</button><input type="file" id="file" accept=".json,application/json" hidden></div>
+  <button id="play" class="accent mode" aria-label="Enter display mode"><span aria-hidden="true">⛶</span> Display mode</button>
+</header>
+<main class="workbench">
+  <aside class="sidebar left chrome" aria-label="Sources and camera">
+    <section>
+      <div class="section-head"><h2>Sources</h2><span id="source-count" class="count">0</span></div>
+      <button id="add-tab" class="wide accent">＋ Share tab</button>
+      <div class="tab-status"><span id="tab-count" aria-live="polite"></span><button id="arrange-tabs" title="Arrange visible live tabs in a grid">Arrange tabs</button></div>
+      <div id="sources" class="sources"></div>
+      <button id="add" class="add">＋ Add iframe</button>
+    </section>
+    <section class="camera-section">
+      <div class="section-head"><h2>Alignment reference</h2><span id="cam-state" class="subtle">OFF</span></div>
+      <div id="camera-card" class="camera-card"><div id="camera-empty"><span aria-hidden="true">◉</span><p>Camera is off</p></div><video id="camera" autoplay muted playsinline hidden></video><img id="reference-image" alt="Uploaded alignment reference" hidden></div>
+      <label for="cameras" class="spaced">Input device</label>
+      <select id="cameras" aria-label="Detected cameras"><option value="">Default camera</option></select>
+      <button id="cam-toggle" class="wide">Enable camera</button>
+      <button id="image-toggle" class="wide">Upload reference image</button>
+      <input id="image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden>
+      <label class="check"><input type="checkbox" id="overlay-cam"> Show in viewport</label>
+      <label for="reference-placement">Viewport placement</label>
+      <select id="reference-placement"><option value="above">Above sources</option><option value="behind">Behind sources</option></select>
+      <label for="camera-opacity" class="opacity-label">Overlay opacity <output id="opacity-value"></output></label>
+      <input id="camera-opacity" type="range" min="0" max="1" step=".05">
+      <p id="cam-message" class="hint" role="status"></p>
+    </section>
+  </aside>
+  <div class="workspace">
+    <div class="viewport-bar chrome">
+      <div class="viewport-title"><span class="live-dot"></span> Viewport</div>
+      <div class="tool-group" role="group" aria-label="Viewport tool">
+        <button id="node-tool" class="selected" type="button" aria-pressed="true" title="Move mesh nodes (V)">Nodes</button>
+        <button id="layer-tool" type="button" aria-pressed="false" title="Move source layers (L)">Layers</button>
+        <button id="orbit-tool" type="button" aria-pressed="false" title="Orbit the view (O)">Orbit</button>
+      </div>
+      <div class="view-actions"><button id="grid-toggle" aria-pressed="true" title="Show or hide grid">Grid</button><button id="fit" title="Reset view and zoom">Fit</button></div>
+    </div>
+    <div id="stage" tabindex="0" aria-label="Projection viewport">
+      <div id="projection"></div>
+      <video id="camera-overlay" class="chrome" autoplay muted playsinline hidden></video>
+      <img id="image-overlay" class="chrome" alt="" hidden>
+      <canvas id="guides" class="chrome" aria-hidden="true"></canvas>
+      <div id="orbit-controls" class="chrome" hidden>
+        <label>Orbit axis <select id="orbit-axis"><option value="free">Free</option><option value="pitch">X</option><option value="yaw">Y</option><option value="roll">Z</option></select></label>
+        <output id="angles"></output>
+      </div>
+      <div class="stage-tag chrome" id="view-label">FRONT VIEW</div>
+      <div class="stage-scale chrome" id="scale-label">100%</div>
+      <button class="return" id="return" title="Return to edit mode">⛶ Edit mode</button>
+    </div>
+    <footer class="viewport-footer chrome"><span id="help">Drag a node to warp. Shift-drag for depth.</span><span id="mesh-status"></span></footer>
+  </div>
+  <aside class="sidebar right chrome" aria-label="Projection inspector">
+    <section class="inspector-top">
+      <div class="section-head"><h2>Inspector</h2><div class="history"><button id="undo" aria-label="Undo" title="Undo (Ctrl+Z)">↶</button><button id="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)">↷</button></div></div>
+      <div class="tabs" role="group" aria-label="Inspector panel"><button class="selected" id="tab-surface" aria-pressed="true">Surface</button><button id="tab-layer" aria-pressed="false">Layer</button></div>
+    </section>
+    <div id="surface-panel">
+      <section>
+        <h3>Output resolution</h3>
+        <label for="preset">Preset</label>
+        <select id="preset"><option value="custom">Custom</option><option value="1280x720">HD · 1280 × 720</option><option value="1920x1080">Full HD · 1920 × 1080</option><option value="1920x1200">WUXGA · 1920 × 1200</option><option value="2560x1440">QHD · 2560 × 1440</option><option value="3840x2160">4K UHD · 3840 × 2160</option><option value="1080x1920">Portrait · 1080 × 1920</option></select>
+        <div class="fields"><label>Width <input id="out-w" type="number" min="64" max="8192"></label><label>Height <input id="out-h" type="number" min="64" max="8192"></label></div>
+      </section>
+      <section>
+        <h3>Mesh subdivisions</h3>
+        <div class="fields"><label>Columns <input id="cols" type="number" min="1" max="24"></label><label>Rows <input id="rows" type="number" min="1" max="24"></label></div>
+        <button id="divide" class="wide">Subdivide mesh</button>
+      </section>
+      <section>
+        <div class="section-head"><h3>Selected node</h3><span id="node-label" class="subtle"></span></div>
+        <div class="tabs"><button id="move-mode" class="selected" aria-pressed="true">Move</button><button id="rotate-mode" aria-pressed="false">Rotate</button></div>
+        <div id="rotation-settings" hidden><label for="extent">Rotate around selected node</label>
+        <select id="extent"><option value="all">Entire mesh</option><option value="local">Adjacent nodes</option></select></div>
+        <div class="fields xyz"><label>X <input id="node-x" type="number" step="1"></label><label>Y <input id="node-y" type="number" step="1"></label><label>Depth <input id="node-z" type="number" step="1"></label></div>
+        <p class="hint">Offsets in output pixels. Shift + middle drag pans the view.</p>
+        <button id="reset-node" class="wide">Reset node</button>
+        <button id="reset-mesh" class="wide ghost">Reset mesh warp</button>
+      </section>
+    </div>
+    <div id="layer-panel" hidden>
+      <section id="mesh-tools">
+        <div class="section-head"><h3>Iframe mesh</h3><span id="segments" class="subtle"></span></div>
+        <div id="live-source" hidden>
+          <h3 id="live-state">Live face mapping</h3>
+          <p id="live-help" class="hint"></p>
+          <button id="open-source" class="wide">Open source tab</button>
+          <button id="connect-source" class="wide accent">Share source tab</button>
+        </div>
+        <button class="wide" id="snap">Snap bounds to nodes</button>
+        <div class="tabs"><button id="bounds">Bounds</button><button id="warp">Warp nodes</button></div>
+        <div id="warp-tools" hidden>
+          <div class="tabs"><button id="frame-move">Move</button><button id="frame-rotate">Rotate</button></div>
+          <select id="frame-extent" aria-label="Iframe rotation area"><option value="local">Adjacent nodes</option><option value="all">Entire iframe</option></select>
+          <div class="fields xyz"><label>X<input id="frame-x" type="number"></label><label>Y<input id="frame-y" type="number"></label><label>Depth<input id="frame-z" type="number"></label></div>
+          <button class="wide" id="reset-frame-node">Reset selected node</button>
+        </div>
+        <button class="wide" id="split">Subdivide iframe</button>
+        <button class="wide" id="clear-warp">Match surface</button>
+        <label class="check"><input type="checkbox" id="tile-mode"> Compatibility tiles</label>
+        <p class="hint" id="tile-tip">For embeds that ignore warping. Each cell loads a separate page and may play out of sync.</p>
+        <p id="mesh-tip" class="hint"></p>
+      </section>
+      <section id="layer-fields">
+        <h3>Iframe source</h3>
+        <label for="source-name">Name</label><input type="text" id="source-name" maxlength="80">
+        <form id="url-form"><label for="url">Embed URL</label><input type="url" id="url" placeholder="https://…"><button class="wide" id="apply-url">Apply URL</button></form>
+        <p id="source-hint" class="hint">Use a URL that permits embedding.</p>
+      </section>
+      <section>
+        <h3>Position on mesh</h3>
+        <div class="fields"><label>X (%) <input id="layer-x" type="number" step=".1"></label><label>Y (%) <input id="layer-y" type="number" step=".1"></label><label>Width (%) <input id="layer-w" type="number" step=".1"></label><label>Height (%) <input id="layer-h" type="number" step=".1"></label></div>
+        <div class="fields"><label>Column <input type="number" id="cell-x" min="1" value="1"></label><label>Row <input type="number" id="cell-y" min="1" value="1"></label></div>
+        <button id="cell-fit" class="wide">Fit to cell</button>
+        <button id="surface-fit" class="wide">Fit to surface</button>
+
+      </section>
+      <section>
+        <div class="fields"><button id="back">Send back</button><button id="front">Bring forward</button></div>
+        <button id="remove" class="wide danger">Remove layer</button>
+      </section>
+    </div>
+    <div id="no-layer" hidden><p class="hint">Select a source or add an iframe to edit its settings.</p></div>
+  </aside>
+</main>
+<div id="toast" role="status" class="chrome" hidden></div>
+</body>
+</html>
