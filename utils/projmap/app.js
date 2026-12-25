@@ -153,11 +153,20 @@ function demoPage(kind) {
   canvas{width:100%;height:100%;display:block}
   </style></head><body><canvas></canvas><script>
   const c=document.querySelector('canvas'),g=c.getContext('2d');
+  let paused=false,phase=0,last=0;
+  window.addEventListener('message',e=>{
+    if(e.source!==parent) return;
+    if(e.data.type==='click') paused=!paused;
+    if(e.data.type==='pointermove') phase=e.data.u*6;
+  });
   function draw(t){
+    if(paused){last=t;requestAnimationFrame(draw);return;}
+    phase+=(t-last)*.00025;
+    last=t;
     const w=c.clientWidth,h=c.clientHeight;
     if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
     if(!w||!h){requestAnimationFrame(draw);return}
-    const wave=${isWave}, time=t*.00025;
+    const wave=${isWave}, time=phase;
     const bg=g.createLinearGradient(0,0,w,h);
     bg.addColorStop(0,wave?'#21142e':'#331726');
     bg.addColorStop(.65,wave?'#51213f':'#6b253f');
@@ -205,7 +214,12 @@ function syncFrames() {
     if (!frames.has(layer.id)) {
       const element = document.createElement('iframe');
       element.className = 'surface';
-      element.addEventListener('load',scheduleRender);
+      element.addEventListener('load',()=>{
+        const current=frames.get(layer.id);
+        if(current?.element!==element) return;
+        detachAdapter(current);
+        scheduleRender();
+      });
       element.setAttribute('allow','autoplay; fullscreen');
       element.referrerPolicy = 'strict-origin-when-cross-origin';
       const wrapper = document.createElement('div');
@@ -375,14 +389,18 @@ function render() {
     element.style.width = width+'px';
     element.style.height = height+'px';
     const mesh=geometry(layer);
+    connectAdapter(layer,slot);
     const demo = !layer.url && layer.demo && !layer.tiles && element.contentDocument?.querySelector('canvas');
-    if(slot.video || demo) {
-      projectTexture(slot,mesh,slot.video || demo);
+    if(slot.video || demo || slot.bitmap) {
+      projectTexture(slot,mesh,slot.video || demo || slot.bitmap);
+      projectionInput(slot,mesh,layer);
       element.inert=true;
       return;
     }
     removeTexture(slot);
-    if(layer.tiles && mesh.rows*mesh.cols<=36) {
+    if(layer.url && interactiveMode(layer)!=='mesh') {
+      nativeFrame(slot,mesh,width,height);
+    } else if(layer.tiles && mesh.rows*mesh.cols<=36) {
       tileFrame(slot,mesh,width,height);
     } else {
       if(slot.tiles?.length) clearTiles(slot);
@@ -660,8 +678,8 @@ bind('redo','click',() => stepHistory(true));
 function embedUrl(value) {
   if (!value) return '';
   const url = new URL(value);
-  if (!['https:','http:'].includes(url.protocol) || url.username || url.password || url.origin === location.origin) {
-    throw new Error('Use an external HTTP or HTTPS embed URL without credentials.');
+  if (!['https:','http:'].includes(url.protocol) || url.username || url.password || (url.origin === location.origin && url.pathname.replace(/index[.]html$/, "") === location.pathname.replace(/index[.]html$/, ""))) {
+    throw new Error('Choose an HTTP or HTTPS page other than this editor, without credentials.');
   }
   if (location.protocol === 'https:' && url.protocol === 'http:' && !['localhost','127.0.0.1','[::1]'].includes(url.hostname)) {
     throw new Error('This page requires an HTTPS embed URL.');
@@ -689,8 +707,8 @@ bind('url-form','submit',event => {
   try {
     const url = embedUrl(byId('url').value.trim());
     change(() => { active().url = url; });
-    if(url) byId('live-source').scrollIntoView({block:'nearest'});
-    flash(url ? 'Iframe preview loaded. Connect the source tab for live face mapping.' : 'Embed URL cleared.');
+    if(url) byId('interaction').scrollIntoView({block:'nearest'});
+    flash(url ? 'Choose Display interaction in the Layer inspector.' : 'Embed URL cleared.');
   } catch (error) { flash(error.message); }
 });
 for (const key of ['x','y','w','h']) {
@@ -737,20 +755,32 @@ function snapBounds(layer,keepSize=false) {
 
 function syncMeshTools(layer) {
   const mesh=layerMesh(layer);
-  const connected=!!frames.get(layer.id)?.video;
-  byId('live-source').hidden=!layer.url && !layer.tabOnly;
+  const slot=frames.get(layer.id);
+  const connected=!!slot?.video;
+  const mode=interactiveMode(layer);
+  byId('interaction').value=mode;
+  byId('interaction').disabled=connected || !layer.url;
+  byId('copy-adapter').hidden=mode!=='canvas' || !layer.url || connected;
+  byId('interaction-tip').textContent=connected ?
+    (slot.player?'Click the projected player to play or pause. Click the bottom 12% to seek.':'This capture supplies video only.') :
+    !layer.url ? (layer.demo?'In Display, move the pointer to change the pattern and click to pause.':'Apply an embed URL to choose an interaction mode.') :
+    mode==='native' ? 'Use links, typing, scrolling and native player controls in Display. Only the four corner nodes set the warp.' :
+    mode==='canvas' ? (slot.bitmap?'Connected. Use the projected canvas in Display.':'Add the adapter tag to the sketch and reload. For Three.js, enable preserveDrawingBuffer on the renderer. The preview uses four corners until connected.') :
+    'Share a source for full mesh warping. YouTube embeds opened here support play, pause and seeking in Display.';
+  byId('live-source').hidden=!connected && !layer.tabOnly && (!layer.url || mode!=='mesh');
   byId('connect-source').disabled=!connected && (!!pendingShare || liveLayers().length>=tabLimit);
   byId('live-state').textContent=connected ? 'Live mesh connected' : 'Live face mapping';
   byId('live-help').textContent=connected ? 'Control playback in the shared tab. Reconnect after opening a project.' :
     'Preview only. Open the source tab and start playback. Come back here, choose Share source tab, then select “Source · '+layer.name+'”.';
   if(!connected && !layer.url) byId('live-help').textContent='Choose a tab to reconnect it to this mesh.';
+  if(connected && slot.player) byId('live-help').textContent='Keep the source tab open. Reconnect after opening a saved project.';
   byId('open-source').hidden=connected || !layer.url;
   byId('connect-source').textContent=connected ? 'Disconnect source' : 'Share source tab';
   const oversized=(mesh.us.length-1)*(mesh.vs.length-1)>36;
   byId('tile-mode').checked=!!layer.tiles;
   byId('tile-mode').disabled=connected || (oversized && !layer.tiles);
-  byId('tile-mode').parentElement.hidden=connected;
-  byId('tile-tip').hidden=connected;
+  byId('tile-mode').parentElement.hidden=connected || mode!=='mesh';
+  byId('tile-tip').hidden=connected || mode!=='mesh';
   byId('tile-tip').textContent=oversized ? 'Above 36 cells, the single-frame renderer is used.' :
     'For embeds that ignore warping. Each cell loads a separate page and may play out of sync.';
   frameIndex=clamp(frameIndex,0,mesh.nodes.length-1);
@@ -780,9 +810,27 @@ function editFrame(mode) {
 for(const [id,mode] of Object.entries({bounds:'bounds',warp:'move','frame-move':'move','frame-rotate':'rotate'})) {
   bind(id,'click',()=>editFrame(mode));
 }
+bind('interaction','change',event=>change(()=>{
+  active().mode=event.target.value;
+  if(active().mode!=='mesh') active().tiles=false;
+}));
+bind('copy-adapter','click',async()=>{
+  const url=new URL('canvas-adapter.js',location.href);
+  const tag='<script src="'+url.href+'" data-parent="'+location.origin+'"></script>';
+  try {await navigator.clipboard.writeText(tag);flash('Adapter tag copied. Add it to the sketch page.');}
+  catch {window.prompt('Copy this canvas adapter tag',tag);}
+});
 bind('open-source','click',()=>{
   const layer=active();
-  const hash=encodeURIComponent(JSON.stringify([layer.name,layer.url]));
+  const slot=frames.get(layer.id);
+  slot.player?.close();
+  slot.player=null;
+  const channel=crypto.randomUUID();
+  const url=new URL(layer.url);
+  if(/^(www\.)?youtube(-nocookie)?\.com$/.test(url.hostname) && url.pathname.startsWith('/embed/')) {
+    slot.player=new BroadcastChannel(channel);
+  }
+  const hash=encodeURIComponent(JSON.stringify([layer.name,layer.url,channel]));
   window.open('source.html#'+hash,'_blank','noopener');
 });
 bind('connect-source','click',()=>shareSource(active()));
@@ -1234,7 +1282,7 @@ function parseProject(text) {
       check(validAxis(mesh.us) && validAxis(mesh.vs) && Array.isArray(mesh.nodes) &&
         mesh.nodes.length===mesh.us.length*mesh.vs.length && mesh.nodes.every(n=>n && axes.every(k=>numeric(n[k],-limit,limit))),'Invalid iframe mesh.');
     }
-    return {steps,mesh,tabOnly:layer.tabOnly===true,tiles:layer.tiles===true,snapped:layer.snapped===true,id:layer.id,name:layer.name,demo:layer.demo,url:embedUrl(layer.url),visible:layer.visible,x:layer.x,y:layer.y,w:layer.w,h:layer.h};
+    return {steps,mesh,mode:['native','canvas','mesh'].includes(layer.mode) ? layer.mode : 'mesh',tabOnly:layer.tabOnly===true,tiles:layer.tiles===true,snapped:layer.snapped===true,id:layer.id,name:layer.name,demo:layer.demo,url:embedUrl(layer.url),visible:layer.visible,x:layer.x,y:layer.y,w:layer.w,h:layer.h};
   });
   const r = data.reference;
   check(r && ['image','camera'].includes(r.type) && typeof r.deviceId === 'string' && r.deviceId.length <= 512 &&

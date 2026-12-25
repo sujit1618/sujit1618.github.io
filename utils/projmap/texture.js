@@ -137,6 +137,7 @@ function projectTexture(slot,mesh,source) {
       const gl=canvas.getContext('webgl',{alpha:true,depth:true,antialias:true});
       if(gl) renderer=gpuRenderer(canvas,gl);
     } catch {}
+    slot.software=!renderer;
     slot.output=renderer ? canvas : document.createElement('canvas');
     slot.output.className='texture-output';
     slot.renderer=renderer || softwareRenderer(slot.output);
@@ -148,7 +149,7 @@ function projectTexture(slot,mesh,source) {
     const draw=()=>{
       if(!slot.output) return;
       if(slot.wrapper.style.visibility!=='hidden' && slot.source &&
-        (slot.source.tagName==='CANVAS' ? slot.source.width>0 : slot.source.readyState>=2)) {
+        (slot.source instanceof ImageBitmap || slot.source.tagName==='CANVAS' ? slot.source.width>0 : slot.source.readyState>=2)) {
         slot.renderer.draw(slot.source);
       }
       slot.animation=requestAnimationFrame(draw);
@@ -166,6 +167,9 @@ function projectTexture(slot,mesh,source) {
 }
 
 function stopSource(slot) {
+  detachAdapter(slot);
+  slot.player?.close();
+  slot.player=null;
   if(pendingShare && pendingShare===slot.request) pendingShare=null;
   slot.request=null;
   if(slot.video) {

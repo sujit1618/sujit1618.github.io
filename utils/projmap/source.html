@@ -7,11 +7,32 @@
 </head>
 <body><iframe title="Projection source" allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="strict-origin-when-cross-origin"></iframe>
 <script>
-const [name,address]=JSON.parse(decodeURIComponent(location.hash.slice(1)));
+const [name,address,channel]=JSON.parse(decodeURIComponent(location.hash.slice(1)));
 const url=new URL(address);
 if(url.protocol==='https:' && url.origin!==location.origin) {
   document.title='Source · '+name;
-  document.querySelector('iframe').src=url.href;
+  const frame=document.querySelector('iframe');
+  if(channel && /^(www\.)?youtube(-nocookie)?\.com$/.test(url.hostname) && url.pathname.startsWith('/embed/')) {
+    url.searchParams.set('enablejsapi','1');
+    url.searchParams.set('origin',location.origin);
+    const controls=new BroadcastChannel(channel);
+    window.onYouTubeIframeAPIReady=()=>{
+      new YT.Player(frame,{events:{onReady:({target:player})=>{
+        controls.onmessage=({data})=>{
+          if(data.action==='toggle') {
+            if(player.getPlayerState()===1) player.pauseVideo();
+            else player.playVideo();
+          } else if(data.action==='seek' && Number.isFinite(data.u)) {
+            player.seekTo(Math.max(0,Math.min(1,data.u))*player.getDuration(),true);
+          }
+        };
+      }}});
+    };
+    const api=document.createElement('script');
+    api.src='https://www.youtube.com/iframe_api';
+    document.head.append(api);
+  }
+  frame.src=url.href;
 }
 </script>
 </body>

@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="style.css">
 <script src="mesh.js" defer></script>
 <script src="texture.js" defer></script>
+<script src="interaction.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -97,6 +98,14 @@
     <div id="layer-panel" hidden>
       <section id="mesh-tools">
         <div class="section-head"><h3>Iframe mesh</h3><span id="segments" class="subtle"></span></div>
+        <label for="interaction">Display interaction</label>
+        <select id="interaction">
+          <option value="native">Website · four corners</option>
+          <option value="canvas">Canvas · interactive mesh</option>
+          <option value="mesh">Mesh · shared source</option>
+        </select>
+        <p class="hint" id="interaction-tip"></p>
+        <button id="copy-adapter" hidden>Copy canvas adapter tag</button>
         <div id="live-source" hidden>
           <h3 id="live-state">Live face mapping</h3>
           <p id="live-help" class="hint"></p>
