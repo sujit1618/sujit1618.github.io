@@ -39,6 +39,21 @@ function connectAdapter(layer,slot) {
   if(slot.adapterKey===layer.url) return;
   detachAdapter(slot);
   slot.adapterKey=layer.url;
+  // Same-site sketches can opt into the adapter at runtime without editing their files.
+  const doc=slot.element.contentDocument;
+  if(new URL(layer.url).origin===location.origin && doc && doc.URL!=='about:blank' &&
+      !doc.querySelector('script[src*="canvas-adapter.js"]')) {
+    const script=doc.createElement('script');
+    script.src=new URL('canvas-adapter.js',location.href).href;
+    script.onload=()=>{
+      if(slot.element.contentDocument===doc) {
+        slot.adapterKey=null;
+        scheduleRender();
+      }
+    };
+    doc.head.append(script);
+    return;
+  }
   const {port1,port2}=new MessageChannel();
   slot.port=port1;
   port1.onmessage=({data})=>{

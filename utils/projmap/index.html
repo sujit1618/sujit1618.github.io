@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Warp and arrange live iframe surfaces for fullscreen projection.">
 <title>Plane Mapper</title>
-<link rel="stylesheet" href="style.css">
-<script src="mesh.js" defer></script>
-<script src="texture.js" defer></script>
-<script src="interaction.js" defer></script>
-<script src="app.js" defer></script>
+<link rel="stylesheet" href="style.css?v=2-p5">
+<script src="mesh.js?v=2-p5" defer></script>
+<script src="texture.js?v=2-p5" defer></script>
+<script src="interaction.js?v=2-p5" defer></script>
+<script src="app.js?v=2-p5" defer></script>
 </head>
 <body>
 <header class="top chrome">
@@ -25,6 +25,7 @@
       <div class="tab-status"><span id="tab-count" aria-live="polite"></span><button id="arrange-tabs" title="Arrange visible live tabs in a grid">Arrange tabs</button></div>
       <div id="sources" class="sources"></div>
       <button id="add" class="add">＋ Add iframe</button>
+      <button id="add-sketch" class="wide">＋ Add p5Fun</button>
     </section>
     <section class="camera-section">
       <div class="section-head"><h2>Alignment reference</h2><span id="cam-state" class="subtle">OFF</span></div>
@@ -129,7 +130,7 @@
       <section id="layer-fields">
         <h3>Iframe source</h3>
         <label for="source-name">Name</label><input type="text" id="source-name" maxlength="80">
-        <form id="url-form"><label for="url">Embed URL</label><input type="url" id="url" placeholder="https://…"><button class="wide" id="apply-url">Apply URL</button></form>
+        <form id="url-form"><label for="url">Embed URL</label><input type="text" inputmode="url" id="url" placeholder="/codingwork/p5Fun/"><button class="wide" id="apply-url">Apply URL</button></form>
         <p id="source-hint" class="hint">Use a URL that permits embedding.</p>
       </section>
       <section>

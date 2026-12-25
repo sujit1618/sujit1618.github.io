@@ -471,7 +471,7 @@ function syncInspector() {
   syncMeshTools(layer);
   fill('source-name',layer.name);
   fill('url',layer.url);
-  byId('source-hint').textContent = layer.demo && !layer.url ? 'Built-in sample. Apply a URL to replace it.' : 'Use a URL that permits embedding.';
+  byId('source-hint').textContent = layer.demo && !layer.url ? 'Built-in sample. Apply a URL to replace it.' : 'Enter a website URL or a site path such as /codingwork/p5Fun/.';
   for (const field of ['x','y','w','h']) fill('layer-'+field,fixed(layer[field]*100,2));
   byId('cell-x').max = project.cols;
   byId('cell-y').max = project.rows;
@@ -489,7 +489,7 @@ function renderSources() {
   byId('add-tab').textContent=pendingShare ? 'Choosing tab…' : '＋ Share tab';
   byId('arrange-tabs').disabled=liveLayers().filter(layer=>layer.visible).length<2;
   byId('source-count').textContent = project.layers.length;
-  byId('add').disabled = project.layers.length >= 24;
+  byId('add').disabled = byId('add-sketch').disabled = project.layers.length >= 24;
   for (const layer of [...project.layers].reverse()) {
     const row = document.createElement('div');
     row.className = 'source-row'+(layer.id === activeLayer ? ' active' : '');
@@ -677,8 +677,13 @@ bind('redo','click',() => stepHistory(true));
 
 function embedUrl(value) {
   if (!value) return '';
-  const url = new URL(value);
-  if (!['https:','http:'].includes(url.protocol) || url.username || url.password || (url.origin === location.origin && url.pathname.replace(/index[.]html$/, "") === location.pathname.replace(/index[.]html$/, ""))) {
+  const path = /^(?:\/?codingwork\/)?p5fun(?:\/index\.html|\/)?$/i.test(value) ? '/codingwork/p5Fun/' : value;
+  const url = new URL(path,location.origin+'/');
+  if (location.hostname==='www.sujitjoshi.com' && url.hostname==='sujitjoshi.com') url.host=location.host;
+  if (/^\/codingwork\/p5fun(?:\/index\.html|\/)?$/i.test(url.pathname) && url.origin===location.origin) {
+    url.pathname='/codingwork/p5Fun/';
+  }
+  if (!['https:','http:'].includes(url.protocol) || url.username || url.password || (url.origin === location.origin && url.pathname.replace(/\/?(index[.]html)?$/, "") === location.pathname.replace(/\/?(index[.]html)?$/, ""))) {
     throw new Error('Choose an HTTP or HTTPS page other than this editor, without credentials.');
   }
   if (location.protocol === 'https:' && url.protocol === 'http:' && !['localhost','127.0.0.1','[::1]'].includes(url.hostname)) {
@@ -687,6 +692,17 @@ function embedUrl(value) {
   return url.href;
 }
 
+bind('add-sketch','click',()=>{
+  if(project.layers.length>=24) return;
+  const layer=initialLayer(crypto.randomUUID(),'p5Fun','',.2,.2,.6,.6);
+  layer.url=embedUrl('p5fun');
+  layer.mode='canvas';
+  activeLayer=layer.id;
+  panel='layer';
+  frameMode='bounds';
+  setTool('layers');
+  change(()=>project.layers.push(layer));
+});
 bind('add','click',() => {
   frameMode='bounds';
   const layer = initialLayer(crypto.randomUUID?.() ?? String(Date.now()),'Iframe '+(project.layers.length+1),'',.15,.15,.45,.45);
@@ -706,7 +722,12 @@ bind('url-form','submit',event => {
   event.preventDefault();
   try {
     const url = embedUrl(byId('url').value.trim());
-    change(() => { active().url = url; });
+    change(() => {
+      const layer=active();
+      layer.url=url;
+      if(url && new URL(url).origin===location.origin) layer.mode='canvas';
+      else if(layer.mode==='canvas') layer.mode='native';
+    });
     if(url) byId('interaction').scrollIntoView({block:'nearest'});
     flash(url ? 'Choose Display interaction in the Layer inspector.' : 'Embed URL cleared.');
   } catch (error) { flash(error.message); }
@@ -760,12 +781,13 @@ function syncMeshTools(layer) {
   const mode=interactiveMode(layer);
   byId('interaction').value=mode;
   byId('interaction').disabled=connected || !layer.url;
-  byId('copy-adapter').hidden=mode!=='canvas' || !layer.url || connected;
+  const localSketch=layer.url && new URL(layer.url).origin===location.origin;
+  byId('copy-adapter').hidden=mode!=='canvas' || !layer.url || connected || localSketch;
   byId('interaction-tip').textContent=connected ?
     (slot.player?'Click the projected player to play or pause. Click the bottom 12% to seek.':'This capture supplies video only.') :
     !layer.url ? (layer.demo?'In Display, move the pointer to change the pattern and click to pause.':'Apply an embed URL to choose an interaction mode.') :
     mode==='native' ? 'Use links, typing, scrolling and native player controls in Display. Only the four corner nodes set the warp.' :
-    mode==='canvas' ? (slot.bitmap?'Connected. Use the projected canvas in Display.':'Add the adapter tag to the sketch and reload. For Three.js, enable preserveDrawingBuffer on the renderer. The preview uses four corners until connected.') :
+    mode==='canvas' ? (slot.bitmap?'Connected. Use the projected canvas in Display.':localSketch?'Looking for a canvas on this site. Use Website for HTML controls.':'Add the adapter tag to the sketch and reload. For Three.js, enable preserveDrawingBuffer on the renderer. The preview uses four corners until connected.') :
     'Share a source for full mesh warping. YouTube embeds opened here support play, pause and seeking in Display.';
   byId('live-source').hidden=!connected && !layer.tabOnly && (!layer.url || mode!=='mesh');
   byId('connect-source').disabled=!connected && (!!pendingShare || liveLayers().length>=tabLimit);
@@ -1384,7 +1406,16 @@ function loadFivePlayerDemo() {
   activeLayer = project.layers[0].id;
 }
 
-if (new URLSearchParams(location.search).get('demo') === 'five') loadFivePlayerDemo();
+const example=new URLSearchParams(location.search).get('demo');
+if(example==='five') loadFivePlayerDemo();
+if(example==='p5fun') {
+  const layer=initialLayer('p5fun','p5Fun','',0,0,1,1);
+  layer.mode='canvas';
+  layer.url=embedUrl('p5fun');
+  project.layers=[layer];
+  activeLayer=layer.id;
+  panel='layer';
+}
 
 new ResizeObserver(scheduleRender).observe(stage);
 window.addEventListener('pagehide',event => { if (!event.persisted) {stopCamera();frames.forEach(stopSource);} });
